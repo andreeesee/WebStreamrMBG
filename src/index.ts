@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
+import type { Server } from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import axios from 'axios';
 import { buildMemoryStorage, setupCache } from 'axios-cache-interceptor';
 import axiosRetry from 'axios-retry';
@@ -31,11 +34,43 @@ const logger = winston.createLogger({
   ],
 });
 
+const logCrash = (msg: string): void => {
+  try {
+    const crashLogPath = path.join(os.tmpdir(), 'wsmbg_crash.log');
+    appendFileSync(crashLogPath, `${new Date().toISOString()} ${msg}\n`);
+  } catch {
+    // ignore filesystem errors during crash reporting
+  }
+};
+
+let server: Server | undefined;
+
+const handleGracefulShutdown = (signal: string): void => {
+  const msg = `${signal} received, shutting down gracefully...`;
+  console.error(msg);
+  logger.info(msg);
+  logCrash(msg);
+
+  if (server) {
+    server.close(() => {
+      logger.info('HTTP server closed successfully.');
+      process.exit(0);
+    });
+    // Force exit if connections don't drain within 10s
+    setTimeout(() => {
+      logger.warn('Forcing exit after shutdown timeout.');
+      process.exit(0);
+    }, 10000).unref();
+  } else {
+    process.exit(0);
+  }
+};
+
 process.on('uncaughtException', (error: Error) => {
   const msg = `Uncaught exception caught: ${error}, cause: ${error.cause}, stack: ${error.stack}`;
   console.error(msg);
   logger.error(msg);
-  appendFileSync('/tmp/wsmbg_crash.log', `${new Date().toISOString()} ${msg}\n`);
+  logCrash(msg);
   process.exit(1);
 });
 
@@ -43,22 +78,12 @@ process.on('unhandledRejection', (error: Error) => {
   const msg = `Unhandled rejection: ${error}, cause: ${error.cause}, stack: ${error.stack}`;
   console.error(msg);
   logger.error(msg);
-  appendFileSync('/tmp/wsmbg_crash.log', `${new Date().toISOString()} ${msg}\n`);
+  logCrash(msg);
 });
 
-process.on('SIGTERM', () => {
-  const msg = 'SIGTERM received';
-  console.error(msg);
-  appendFileSync('/tmp/wsmbg_crash.log', `${new Date().toISOString()} ${msg}\n`);
-  process.exit(0);
-});
+process.on('SIGTERM', () => handleGracefulShutdown('SIGTERM'));
 
-process.on('SIGINT', () => {
-  const msg = 'SIGINT received';
-  console.error(msg);
-  appendFileSync('/tmp/wsmbg_crash.log', `${new Date().toISOString()} ${msg}\n`);
-  process.exit(0);
-});
+process.on('SIGINT', () => handleGracefulShutdown('SIGINT'));
 
 const cachedAxios = setupCache(axios, {
   interpretHeader: true,
@@ -184,11 +209,13 @@ addon.get('/stats', async (_req: Request, res: Response) => {
 });
 
 const port = parseInt(envGet('PORT') || '51546');
+const host = envGet('HOST') || '0.0.0.0';
+
 (async () => {
   if (envGet('CACHE_FILES_DELETE_ON_START')) {
     await clearCache(logger);
   }
-  addon.listen(port, () => {
-    logger.info(`Add-on Repository URL: http://127.0.0.1:${port}/manifest.json`);
+  server = addon.listen(port, host, () => {
+    logger.info(`Add-on Repository URL: http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}/manifest.json`);
   });
 })();

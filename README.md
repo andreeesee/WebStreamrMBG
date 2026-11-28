@@ -1,10 +1,10 @@
 # WebStreamrMBG
 
-[![Tests](https://github.com/newman2x/WebStreamrMBG/actions/workflows/tests.yml/badge.svg)](https://github.com/newman2x/WebStreamrMBG/actions/workflows/tests.yml)
-[![GitHub release](https://img.shields.io/github/v/release/newman2x/WebStreamrMBG)](https://github.com/newman2x/WebStreamrMBG/releases)
-![GitHub License](https://img.shields.io/github/license/newman2x/WebStreamrMBG)
+[![Tests](https://github.com/andreeesee/WebStreamrMBG/actions/workflows/tests.yml/badge.svg)](https://github.com/andreeesee/WebStreamrMBG/actions/workflows/tests.yml)
+[![Docker](https://github.com/andreeesee/WebStreamrMBG/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/andreeesee/WebStreamrMBG/actions/workflows/docker-publish.yml)
+![GitHub License](https://img.shields.io/github/license/andreeesee/WebStreamrMBG)
 
-> **WebStreamrMBG** is a fork of [WebStreamr](https://github.com/webstreamr/webstreamr) with redesigned config UI.
+> **WebStreamrMBG** is a fork of [WebStreamr](https://github.com/webstreamr/webstreamr) with a redesigned configuration UI and full self-hosting support (ARM64 / AMD64).
 
 [Stremio](https://www.stremio.com/) add-on which provides HTTP URLs from streaming websites.
 
@@ -12,11 +12,36 @@ HTTP streams have limitations.
 For a better experience, I'd advise using a Debrid service and WebStreamrMBG as fallback.
 [TorBox](https://torbox.app/subscription?referral=10c5caa4-4be7-424c-a92f-ae01bad60cda) is working very well.
 
-## Public Instance
+## Self-Hosting (Oracle Cloud ARM64 / Docker)
 
-| Instance | URL |
-|----------|-----|
-| Stable | https://87d6a6ef6b58-webstreamrmbg.baby-beamup.club |
+For a complete step-by-step tutorial on self-hosting this add-on on an **Oracle Cloud Always Free ARM64** instance, see:
+👉 **[Oracle Cloud ARM64 Self-Hosting Guide](docs/ORACLE_VPS_GUIDE.md)**
+
+### Quick Start with Docker Compose
+
+1. Clone your fork and enter directory:
+   ```bash
+   git clone https://github.com/andreeesee/WebStreamrMBG.git
+   cd WebStreamrMBG
+   ```
+
+2. Copy environment file and configure TMDB access token:
+   ```bash
+   cp .env.example .env
+   nano .env  # set TMDB_ACCESS_TOKEN
+   ```
+
+3. Start WebStreamrMBG:
+   ```bash
+   docker compose up -d --build webstreamr
+   ```
+
+4. Open `http://YOUR_SERVER_IP:51546/configure` in your browser.
+
+*(Optional)* Run with automatic HTTPS (Caddy) and companion services:
+```bash
+docker compose --profile caddy up -d
+```
 
 ## Known issues / limitations
 

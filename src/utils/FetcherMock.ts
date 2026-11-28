@@ -67,10 +67,12 @@ export class FetcherMock extends Fetcher {
   }
 
   private readonly slugifyUrl = (url: URL): string => {
-    const slugifiedUrl = slugify(url.href);
+    const sanitizedHref = url.href.replace('://', '_').replace(/:/g, '_');
+    const slugifiedUrl = slugify(sanitizedHref);
 
     if (slugifiedUrl.length > 249) {
-      return slugify(`${url.origin}-${crypto.createHash('md5').update(url.href).digest('hex')}`);
+      const sanitizedOrigin = url.origin.replace('://', '_').replace(/:/g, '_');
+      return slugify(`${sanitizedOrigin}-${crypto.createHash('md5').update(url.href).digest('hex')}`);
     }
 
     return slugifiedUrl;

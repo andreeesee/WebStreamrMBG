@@ -5,7 +5,7 @@
   "type": "commonjs",
   "scripts": {
     "analyse": "tsc --noEmit --project ./tsconfig.dev.json",
-    "build": "rm -rf ./dist && tsc",
+    "build": "node -e \"require('fs').rmSync('./dist', { recursive: true, force: true })\" && tsc",
     "dev": "nodemon src/index.ts",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
@@ -16,16 +16,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/newman2x/WebStreamrMBG.git"
+    "url": "https://github.com/andreeesee/WebStreamrMBG.git"
   },
   "keywords": [
     "stremio",
     "stream"
   ],
-  "author": "newman2x",
+  "author": "andreeesee",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/newman2x/WebStreamrMBG/issues"
+    "url": "https://github.com/andreeesee/WebStreamrMBG/issues"
   },
   "engines": {
     "node": "^22.0.0 || ^24.0.0"

@@ -1,0 +1,10 @@
+# Replace your-domain.com with your actual domain or dynamic DNS domain (e.g. duckdns.org)
+# Ensure DNS A/AAAA record points to your Oracle VPS IP address.
+{$DOMAIN:localhost} {
+    reverse_proxy webstreamr:51546 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

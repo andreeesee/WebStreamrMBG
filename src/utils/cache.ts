@@ -1,6 +1,7 @@
 /* istanbul ignore file */
 import fs from 'node:fs';
 import * as os from 'node:os';
+import path from 'node:path';
 // eslint-disable-next-line import/no-named-as-default
 import KeyvSqlite from '@keyv/sqlite';
 import { KeyvCacheableMemory } from 'cacheable';
@@ -36,7 +37,14 @@ export const createKeyvSqlite = (name: string): KeyvStoreAdapter => {
     return new KeyvCacheableMemory();
   }
 
-  const keyvSqlite = new KeyvSqlite(`sqlite://${cacheDir}/webstreamr-mbg-${name}.sqlite`);
+  if (!fs.existsSync(cacheDir)) {
+    fs.mkdirSync(cacheDir, { recursive: true });
+  }
+
+  const dbPath = path.resolve(cacheDir, `webstreamr-mbg-${name}.sqlite`);
+  // SQLite URLs require forward slashes
+  const sqliteUrl = `sqlite://${dbPath.replace(/\\/g, '/')}`;
+  const keyvSqlite = new KeyvSqlite(sqliteUrl);
 
   scheduleKeyvSqliteCleanup(keyvSqlite);
 
@@ -44,8 +52,18 @@ export const createKeyvSqlite = (name: string): KeyvStoreAdapter => {
 };
 
 export const clearCache = async (logger: winston.Logger): Promise<void> => {
-  for (const file of await glob(`${getCacheDir()}/webstreamr-mbg*`)) {
+  const cacheDir = getCacheDir();
+  if (!fs.existsSync(cacheDir)) {
+    return;
+  }
+
+  const pattern = `${cacheDir.replace(/\\/g, '/')}/webstreamr-mbg*`;
+  for (const file of await glob(pattern)) {
     logger.info(`Delete cache file ${file}`);
-    fs.rmSync(file);
+    try {
+      fs.rmSync(file, { force: true });
+    } catch (err) {
+      logger.warn(`Failed to delete cache file ${file}: ${err}`);
+    }
   }
 };
