@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { ContentType } from 'stremio-addon-sdk';
 import { Context, CountryCode, Meta } from '../types';
-import { DEAD_HUBCLOUD_HOSTS, Fetcher, findCountryCodes, getImdbId, HUB_HOST_PATTERN, Id, ImdbId } from '../utils';
+import { DEAD_HUBCLOUD_HOSTS, Fetcher, findCountryCodes, getImdbId, getTmdbId, getTmdbNameAndYear, HUB_HOST_PATTERN, Id, ImdbId } from '../utils';
 import { resolveRedirectUrl } from './hd-hub-helper';
 import { Source, SourceResult } from './Source';
 
@@ -21,7 +21,12 @@ interface SearchResponsePartial {
   }[];
 }
 
-const CDN_HOST_URL = 'https://cdn.hdhub4u.glass/host/';
+const CDN_HOST_URLS = [
+  'https://h4.suncdn.org/host/',
+  'https://ml.theapii.org/host/',
+  'https://points.topapii.com/host/',
+  'https://dns.pingora.fyi/v2/host',
+];
 const CDN_HOST_TTL = 4 * 60 * 60 * 1000;
 
 let cdnDiscoveredUrl: string | null = null;
@@ -64,25 +69,23 @@ export class HDHub4u extends Source {
 
   public readonly countryCodes: CountryCode[] = [CountryCode.multi, CountryCode.gu, CountryCode.hi, CountryCode.ml, CountryCode.pa, CountryCode.ta, CountryCode.te];
 
-  public readonly baseUrl = 'https://new1.hdhub4u.limo';
+  public readonly baseUrl = 'https://new17.hdhub4u.cl';
 
   protected override readonly domainKey = 'hdhub';
 
   private readonly FALLBACK_CANDIDATES = [
+    'https://new17.hdhub4u.cl',
+    'https://new1.hdhub4u.cl',
+    'https://new2.hdhub4u.cl',
+    'https://new3.hdhub4u.fo',
     'https://new1.hdhub4u.limo',
     'https://new1.hdhub4u.fo',
     'https://new2.hdhub4u.fo',
-    'https://new3.hdhub4u.fo',
     'https://new4.hdhub4u.fo',
     'https://new5.hdhub4u.fo',
-    'https://new6.hdhub4u.fo',
-    'https://new7.hdhub4u.fo',
-    'https://new8.hdhub4u.fo',
-    'https://new9.hdhub4u.fo',
-    'https://new10.hdhub4u.fo',
   ];
 
-  private readonly searchUrl = 'https://search.hdhub4u.glass';
+  private readonly searchUrl = 'https://search.pingora.fyi/collections/post/documents/search';
 
   private readonly fetcher: Fetcher;
 
@@ -211,20 +214,61 @@ export class HDHub4u extends Source {
 
   private readonly fetchPageUrlsFromSearch = async (ctx: Context, imdbId: ImdbId, baseUrl: URL): Promise<URL[]> => {
     try {
-      const searchUrl = new URL(`/collections/post/documents/search?query_by=imdb_id&q=${encodeURIComponent(imdbId.id)}`, this.searchUrl);
+      const searchUrl = new URL(this.searchUrl);
+      searchUrl.searchParams.set('q', imdbId.id);
+      searchUrl.searchParams.set('query_by', 'post_title,category,stars,director,imdb_id');
+      searchUrl.searchParams.set('query_by_weights', '4,2,2,2,4');
+      searchUrl.searchParams.set('sort_by', 'sort_by_date:desc');
+      searchUrl.searchParams.set('limit', '15');
+      searchUrl.searchParams.set('highlight_fields', 'none');
+      searchUrl.searchParams.set('use_cache', 'true');
+
       const searchResponse = await this.fetcher.json(ctx, searchUrl, { headers: { Referer: baseUrl.href } }) as SearchResponsePartial;
 
-      return searchResponse.hits
-        .filter(hit =>
-          hit.document.imdb_id === imdbId.id
-          && (
-            !imdbId.season
-            || hit.document.post_title.includes(`Season ${imdbId.season}`)
-            || hit.document.post_title.includes(`S${String(imdbId.season)}`)
-            || hit.document.post_title.includes(`S${String(imdbId.season).padStart(2, '0')}`)
-          ),
-        )
-        .map(hit => new URL(hit.document.permalink, baseUrl));
+      let hits = searchResponse.hits?.filter(hit =>
+        hit.document.imdb_id === imdbId.id
+        && (
+          !imdbId.season
+          || hit.document.post_title.includes(`Season ${imdbId.season}`)
+          || hit.document.post_title.includes(`S${String(imdbId.season)}`)
+          || hit.document.post_title.includes(`S${String(imdbId.season).padStart(2, '0')}`)
+        ),
+      ) ?? [];
+
+      if (hits.length === 0) {
+        // Fallback: search by title
+        try {
+          const tmdbId = await getTmdbId(ctx, this.fetcher, imdbId);
+          const [name] = await getTmdbNameAndYear(ctx, this.fetcher, tmdbId);
+          if (name) {
+            const titleSearchUrl = new URL(this.searchUrl);
+            titleSearchUrl.searchParams.set('q', name);
+            titleSearchUrl.searchParams.set('query_by', 'post_title');
+            titleSearchUrl.searchParams.set('sort_by', 'sort_by_date:desc');
+            titleSearchUrl.searchParams.set('limit', '10');
+            titleSearchUrl.searchParams.set('highlight_fields', 'none');
+            titleSearchUrl.searchParams.set('use_cache', 'true');
+
+            const titleResponse = await this.fetcher.json(ctx, titleSearchUrl, { headers: { Referer: baseUrl.href } }) as SearchResponsePartial;
+            hits = titleResponse.hits?.filter(hit =>
+              hit.document.post_title.toLowerCase().includes(name.toLowerCase())
+              && (
+                !imdbId.season
+                || hit.document.post_title.includes(`Season ${imdbId.season}`)
+                || hit.document.post_title.includes(`S${String(imdbId.season)}`)
+                || hit.document.post_title.includes(`S${String(imdbId.season).padStart(2, '0')}`)
+              ),
+            ) ?? [];
+          }
+        } catch { /* ignore title fallback error */ }
+      }
+
+      return hits.map((hit) => {
+        const pathname = hit.document.permalink.startsWith('http')
+          ? new URL(hit.document.permalink).pathname
+          : hit.document.permalink;
+        return new URL(pathname, baseUrl);
+      });
     } catch {
       return [];
     }
@@ -255,20 +299,25 @@ export class HDHub4u extends Source {
       return cdnDiscoveredUrl;
     }
 
-    try {
-      const d = new Date();
-      const seed = (d.getFullYear() * 1000000) + ((d.getMonth() + 1) * 10000) + (d.getDate() * 100) + d.getHours() + 1;
-      const url = new URL(`?v=${seed}`, CDN_HOST_URL);
-      const response = await this.fetcher.json(ctx, url) as CdnHostResponse;
+    const d = new Date();
+    const seed = (d.getFullYear() * 1000000) + ((d.getMonth() + 1) * 10000) + (d.getDate() * 100) + d.getHours() + 1;
 
-      if (response.c) {
-        const decoded = atob(response.c.replace(/\/$/, ''));
-        const baseUrl = decoded.replace(/[?&]utm=[^&]*/, '').replace(/\/$/, '');
-        cdnDiscoveredUrl = baseUrl;
-        cdnDiscoveryTs = Date.now();
-        return baseUrl;
+    for (const cdnHost of CDN_HOST_URLS) {
+      try {
+        const url = new URL(`?v=1a${seed}`, cdnHost);
+        const response = await this.fetcher.json(ctx, url) as CdnHostResponse;
+
+        if (response.c) {
+          const decoded = atob(response.c.replace(/\/$/, ''));
+          const baseUrl = decoded.replace(/[?&]utm=[^&]*/, '').replace(/\/$/, '');
+          cdnDiscoveredUrl = baseUrl;
+          cdnDiscoveryTs = Date.now();
+          return baseUrl;
+        }
+      } catch {
+        // try next CDN host
       }
-    } catch { /* CDN endpoint unreachable */ }
+    }
 
     return null;
   }

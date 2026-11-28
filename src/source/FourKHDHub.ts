@@ -25,12 +25,12 @@ export class FourKHDHub extends Source {
   protected override readonly domainKey = '4kHDHub';
 
   private readonly FALLBACK_CANDIDATES = [
-    'https://4khdhub.link',
-    'https://4khdhub.click',
-    'https://4khdhub.ink',
     'https://4khdhub.one',
+    'https://4khdhub.link',
     'https://4khdhub.to',
     'https://4khdhub.cc',
+    'https://4khdhub.click',
+    'https://4khdhub.ink',
   ];
 
   private readonly fetcher: Fetcher;
@@ -78,8 +78,9 @@ export class FourKHDHub extends Source {
 
   private readonly fetchPageUrl = async (ctx: Context, tmdbId: TmdbId): Promise<URL | undefined> => {
     const [name, year] = await getTmdbNameAndYear(ctx, this.fetcher, tmdbId);
+    const baseUrl = await this.getBaseUrl(ctx);
 
-    const searchUrl = new URL(`/?s=${encodeURIComponent(name)}`, await this.getBaseUrl(ctx));
+    const searchUrl = new URL(`/?s=${encodeURIComponent(name)}`, baseUrl);
     const html = await this.fetcher.text(ctx, searchUrl);
 
     const $ = cheerio.load(html);
@@ -94,7 +95,7 @@ export class FourKHDHub extends Source {
       .filter((_i, el) => {
         const movieCardYear = parseInt($('.movie-card-meta', el).text());
 
-        return Math.abs(movieCardYear - year) <= 1;
+        return !year || isNaN(movieCardYear) || Math.abs(movieCardYear - year) <= 1;
       })
       .filter((_i, el) => {
         const movieCardTitle = $('.movie-card-title', el)
@@ -105,7 +106,7 @@ export class FourKHDHub extends Source {
         const fuse = new Fuse([movieCardTitle], { threshold: 0.3 });
         return fuse.search(name).length > 0;
       })
-      .map(async (_i, el) => new URL($(el).attr('href') as string, await this.getBaseUrl(ctx)))
+      .map((_i, el) => new URL($(el).attr('href') as string, baseUrl))
       .get(0);
   };
 

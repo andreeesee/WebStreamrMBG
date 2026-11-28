@@ -162,6 +162,7 @@ export class StreamResolver {
             ...(urlResult.requestHeaders !== undefined && {
               notWebReady: true,
               proxyHeaders: { request: urlResult.requestHeaders },
+              headers: urlResult.requestHeaders,
             }),
             ...(urlResult.meta?.bytes && { videoSize: urlResult.meta.bytes }),
           },
@@ -194,7 +195,7 @@ export class StreamResolver {
       return { ytId: urlResult.ytId };
     }
 
-    if (!urlResult.isExternal) {
+    if (!urlResult.isExternal && !urlResult.error) {
       return { url: urlResult.url.href };
     }
 

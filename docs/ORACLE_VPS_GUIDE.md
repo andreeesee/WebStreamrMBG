@@ -153,6 +153,65 @@ If you prefer not to expose public ports on your VPS:
 
 ---
 
+### Option D: With Traefik and Authelia (Crucial Fix for HTTP 403 Forbidden)
+> [!WARNING]
+> If you attach Authelia forward authentication (`authelia@docker`) to the entire WebStreamr router, Stremio (on Android TV, mobile, or desktop) **cannot** authenticate with Authelia session cookies. When Stremio tries to fetch `/manifest.json`, stream links, or lazy extract endpoints, Authelia or the reverse proxy will reject the request with `HTTP 401/403 Forbidden` (`ERROR_CODE_IO_BAD_HTTP_STATUS`).
+
+To keep your WebStreamr configuration page secured with Authelia while allowing Stremio to play streams without 403 errors, use **either** of the following two solutions:
+
+#### Solution 1: Traefik Two-Router Setup (Recommended)
+Define two routers on your WebStreamr service in `compose.yaml`:
+```yaml
+services:
+  webstreamr:
+    image: andreeesee/webstreamr:latest
+    container_name: webstreamr
+    restart: unless-stopped
+    expose:
+      - 51546
+    env_file:
+      - .env
+    volumes:
+      - ${DOCKER_DATA_DIR}/webstreamr/cache:/tmp
+    labels:
+      - "traefik.enable=true"
+      # 1. Public router for Stremio endpoints (No Authelia middleware):
+      - "traefik.http.routers.webstreamr-public.rule=Host(`${WEBSTREAMR_HOSTNAME}`) && (PathPrefix(`/manifest.json`) || PathPrefix(`/stream`) || PathPrefix(`/extract`) || PathRegexp(`^/[^/]+/(manifest\\.json|stream|extract)`))"
+      - "traefik.http.routers.webstreamr-public.entrypoints=websecure"
+      - "traefik.http.routers.webstreamr-public.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.webstreamr-public.service=webstreamr"
+      - "traefik.http.routers.webstreamr-public.priority=100"
+
+      # 2. Protected router for /configure web UI (Protected by Authelia):
+      - "traefik.http.routers.webstreamr.rule=Host(`${WEBSTREAMR_HOSTNAME}`)"
+      - "traefik.http.routers.webstreamr.entrypoints=websecure"
+      - "traefik.http.routers.webstreamr.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.webstreamr.middlewares=authelia@docker"
+      - "traefik.http.routers.webstreamr.service=webstreamr"
+      - "traefik.http.routers.webstreamr.priority=10"
+
+      - "traefik.http.services.webstreamr.loadbalancer.server.port=51546"
+```
+
+#### Solution 2: Authelia `access_control` Bypass Rule
+Alternatively, if you prefer keeping a single Traefik router with `authelia@docker`, add a bypass rule in your Authelia `configuration.yml`:
+```yaml
+access_control:
+  default_policy: deny
+  rules:
+    - domain: "webstreamr.yourdomain.com"
+      resources:
+        - "^/manifest\\.json.*$"
+        - "^/[^/]+/manifest\\.json.*$"
+        - "^/.*stream/.*$"
+        - "^/.*extract.*$"
+      policy: bypass
+    - domain: "webstreamr.yourdomain.com"
+      policy: one_factor
+```
+
+---
+
 ## 7. Enabling Companion Services (Optional)
 
 ### MediaFlow Proxy

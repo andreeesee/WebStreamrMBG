@@ -113,17 +113,22 @@ export class MovieBox extends Source {
       subjectType,
     });
 
-    const responseText = await this.fetcher.textPost(
-      ctx,
-      searchUrl,
-      payload,
-      {
-        headers: {
-          ...this.getApiHeaders(),
-          'Content-Type': 'application/json',
+    let responseText: string;
+    try {
+      responseText = await this.fetcher.textPost(
+        ctx,
+        searchUrl,
+        payload,
+        {
+          headers: {
+            ...this.getApiHeaders(),
+            'Content-Type': 'application/json',
+          },
         },
-      },
-    );
+      );
+    } catch {
+      return null;
+    }
 
     let response: MovieBoxSearchResponse;
     try {

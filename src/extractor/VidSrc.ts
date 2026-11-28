@@ -54,7 +54,12 @@ export class VidSrc extends Extractor {
 
     const $ = cheerio.load(html.replace(/<!--/g, '').replace(/-->/g, '')); // server HTML is commented-out
 
-    const iframeUrl = new URL(($('#player_iframe').attr('src') as string).replace(/^\/\//, 'https://'));
+    const rawIframeSrc = $('#player_iframe').attr('src');
+    if (!rawIframeSrc) {
+      throw new NotFoundError();
+    }
+
+    const iframeUrl = new URL(rawIframeSrc.replace(/^\/\//, 'https://'));
     const title = $('title').text().trim();
 
     return Promise.all(
