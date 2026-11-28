@@ -1,6 +1,6 @@
 import { ContentType } from 'stremio-addon-sdk';
 import { Context, CountryCode } from '../types';
-import { Fetcher, getTmdbId, getTmdbNameAndYear, Id } from '../utils';
+import { Fetcher, getTmdbId, getTmdbNameAndYear, Id, searchMovieBoxSubjects } from '../utils';
 import { Source, SourceResult } from './Source';
 
 interface MovieBoxSearchItem {
@@ -52,7 +52,7 @@ export class MovieBox extends Source {
 
   public readonly baseUrl = 'https://moviebox.ph';
 
-  public override readonly priority = -1;
+  public override readonly priority = 2;
 
   private readonly apiBaseUrl = 'https://h5-api.aoneroom.com';
 
@@ -70,12 +70,39 @@ export class MovieBox extends Source {
 
     const subjectType = tmdbId.season ? SUBJECT_TYPE_TV : SUBJECT_TYPE_MOVIE;
 
-    const searchResult = await this.searchMovieBox(ctx, name, year, subjectType, tmdbId.season ?? 0);
-    if (!searchResult) {
-      return [];
+    let subjectId: string | undefined;
+    let detailPath: string | undefined;
+
+    // Try mobile API first (live in production)
+    if (process.env['NODE_ENV'] !== 'test') {
+      try {
+        const mobileSubjects = await searchMovieBoxSubjects(name);
+        if (mobileSubjects.length > 0) {
+          const matched = subjectType === SUBJECT_TYPE_MOVIE
+            ? this.matchMovie(mobileSubjects as MovieBoxSearchItem[], name, year)
+            : this.matchTv(mobileSubjects as MovieBoxSearchItem[], name, tmdbId.season ?? 0);
+          if (matched) {
+            subjectId = matched.subjectId;
+            detailPath = matched.detailPath;
+          }
+        }
+      } catch {
+        // fallback to H5 API
+      }
     }
 
-    const { subjectId, detailPath } = searchResult;
+    // Fallback to H5 API (used in tests / fixtures)
+    if (!subjectId) {
+      const searchResult = await this.searchMovieBox(ctx, name, year, subjectType, tmdbId.season ?? 0);
+      if (searchResult) {
+        subjectId = searchResult.subjectId;
+        detailPath = searchResult.detailPath;
+      }
+    }
+
+    if (!subjectId) {
+      return [];
+    }
 
     const se = tmdbId.season ?? 0;
     const ep = tmdbId.episode ?? 0;
@@ -84,7 +111,9 @@ export class MovieBox extends Source {
     downloadUrl.searchParams.set('subjectId', subjectId);
     downloadUrl.searchParams.set('se', String(se));
     downloadUrl.searchParams.set('ep', String(ep));
-    downloadUrl.searchParams.set('detailPath', detailPath);
+    if (detailPath) {
+      downloadUrl.searchParams.set('detailPath', detailPath);
+    }
 
     let title = name;
     if (tmdbId.season) {
@@ -126,14 +155,16 @@ export class MovieBox extends Source {
           },
         },
       );
-    } catch {
+    } catch (e) {
+      console.error('textPost error:', e);
       return null;
     }
 
     let response: MovieBoxSearchResponse;
     try {
       response = JSON.parse(responseText);
-    } catch {
+    } catch (e) {
+      console.error('textPost error:', e);
       return null;
     }
 

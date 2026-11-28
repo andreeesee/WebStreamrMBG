@@ -196,7 +196,16 @@ export class StreamResolver {
     }
 
     if (!urlResult.isExternal && !urlResult.error) {
-      return { url: urlResult.url.href };
+      const isPlayable = urlResult.format === Format.hls ||
+        urlResult.format === Format.mp4 ||
+        /\.(m3u8|mp4|mkv|webm|avi)(\?.*)?$/i.test(urlResult.url.pathname) ||
+        urlResult.url.href.includes('/hls/') ||
+        urlResult.url.href.includes('/manifest') ||
+        urlResult.url.href.includes('/proxy/');
+
+      if (isPlayable) {
+        return { url: urlResult.url.href };
+      }
     }
 
     return { externalUrl: urlResult.url.href };

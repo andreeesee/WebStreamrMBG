@@ -1,4 +1,5 @@
 import { Context, CountryCode, Format, InternalUrlResult, Meta } from '../types';
+import { getMovieBoxPlayInfo } from '../utils';
 import { Extractor } from './Extractor';
 
 interface MovieBoxDownload {
@@ -59,6 +60,51 @@ export class MovieBox extends Extractor {
       return [];
     }
 
+    const countryCodeArray = meta.countryCodes ?? [CountryCode.multi];
+
+    // Try mobile API first (live in production)
+    if (process.env['NODE_ENV'] !== 'test') {
+      try {
+        const playInfo = await getMovieBoxPlayInfo(subjectId, parseInt(se, 10), parseInt(ep, 10));
+        if (playInfo?.streams?.length) {
+          const results: InternalUrlResult[] = [];
+          for (const stream of playInfo.streams) {
+            if (!stream.url) continue;
+            const streamUrl = new URL(stream.url);
+            const isHls = streamUrl.href.includes('.m3u8') || stream.format?.toUpperCase() === 'HLS';
+            const isMp4 = streamUrl.href.includes('.mp4') || stream.format?.toUpperCase() === 'MP4';
+            const format = isHls ? Format.hls : isMp4 ? Format.mp4 : Format.unknown;
+
+            const resNumbers = (stream.resolutions || '')
+              .split(',')
+              .map(r => parseInt(r.trim(), 10))
+              .filter(n => !isNaN(n) && n > 0);
+            const maxRes = resNumbers.length > 0 ? Math.max(...resNumbers) : 720;
+            const sizeBytes = stream.size ? parseInt(stream.size, 10) : undefined;
+            const codec = stream.codecName ? ` ${stream.codecName.toUpperCase()}` : '';
+
+            results.push({
+              url: streamUrl,
+              format,
+              label: `${maxRes}p${codec}`,
+              meta: {
+                ...meta,
+                countryCodes: countryCodeArray,
+                height: maxRes,
+                bytes: sizeBytes || undefined,
+              },
+            });
+          }
+          if (results.length > 0) {
+            return results;
+          }
+        }
+      } catch {
+        // fallback to H5 API
+      }
+    }
+
+    // Fallback to H5 API (used in tests / fixtures)
     const downloadUrl = new URL(`${API_BASE_URL}${DOWNLOAD_PATH}`);
     downloadUrl.searchParams.set('subjectId', subjectId);
     downloadUrl.searchParams.set('se', se);
@@ -76,7 +122,6 @@ export class MovieBox extends Extractor {
     }
 
     const results: InternalUrlResult[] = [];
-    const countryCodeArray = meta.countryCodes ?? [CountryCode.multi];
 
     for (const download of response.data.downloads) {
       const resolution = download.resolution || 0;

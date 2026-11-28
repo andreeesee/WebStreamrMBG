@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import winston from 'winston';
+import { decodeString, extractEncryptedString } from '../source/RedirectDecoder';
 import { Context, InternalUrlResult, Meta } from '../types';
 import { Fetcher, findCountryCodes, findHeight, HUB_HOST_PATTERN } from '../utils';
 import { Extractor } from './Extractor';
@@ -23,7 +24,7 @@ export class HBLinks extends Extractor {
   }
 
   public supports(_ctx: Context, url: URL): boolean {
-    return /hblinks/.test(url.host.toLowerCase());
+    return /hblinks|greenmotors|gadgetsweb|gamerxyt/.test(url.host.toLowerCase());
   }
 
   protected async extractInternal(ctx: Context, url: URL, meta: Meta): Promise<InternalUrlResult[]> {
@@ -95,6 +96,25 @@ export class HBLinks extends Extractor {
         }
       }
     });
+
+    // If no direct hub links found in <a> tags, try resolving redirect payload
+    if (links.length === 0) {
+      try {
+        const encrypted = extractEncryptedString($.html());
+        if (encrypted) {
+          const decoded = decodeString(encrypted);
+          if (decoded?.o) {
+            const resolved = new URL(atob(decoded.o));
+            if (!seen.has(resolved.href)) {
+              seen.add(resolved.href);
+              links.push(resolved);
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
 
     return links;
   }
