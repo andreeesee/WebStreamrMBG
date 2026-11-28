@@ -29,6 +29,22 @@ services:
       resources:
         limits:
           memory: 1024M
+    # [Optional] If deploying behind Traefik + Authelia forward auth, use this two-router setup
+    # to protect /configure while keeping Stremio streaming endpoints accessible:
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.webstreamr-public.rule=Host(`${DOMAIN}`) && (PathPrefix(`/manifest.json`) || PathPrefix(`/stream`) || PathPrefix(`/extract`) || PathRegexp(`^/[^/]+/(manifest\\.json|stream|extract)`))"
+    #   - "traefik.http.routers.webstreamr-public.entrypoints=websecure"
+    #   - "traefik.http.routers.webstreamr-public.tls.certresolver=letsencrypt"
+    #   - "traefik.http.routers.webstreamr-public.service=webstreamr"
+    #   - "traefik.http.routers.webstreamr-public.priority=100"
+    #   - "traefik.http.routers.webstreamr.rule=Host(`${DOMAIN}`)"
+    #   - "traefik.http.routers.webstreamr.entrypoints=websecure"
+    #   - "traefik.http.routers.webstreamr.tls.certresolver=letsencrypt"
+    #   - "traefik.http.routers.webstreamr.middlewares=authelia@docker"
+    #   - "traefik.http.routers.webstreamr.service=webstreamr"
+    #   - "traefik.http.routers.webstreamr.priority=10"
+    #   - "traefik.http.services.webstreamr.loadbalancer.server.port=51546"
     networks:
       - webstreamr-network
 
