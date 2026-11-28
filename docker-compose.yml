@@ -1,10 +1,9 @@
 services:
   webstreamr:
+    image: andreeesee/webstreamr:latest
     build:
       context: .
       dockerfile: Dockerfile
-    # Uncomment the image line below once GitHub Actions publishes your image to GHCR:
-    # image: ghcr.io/andreeesee/webstreamrmbg:latest
     container_name: webstreamrmbg
     restart: unless-stopped
     ports:
