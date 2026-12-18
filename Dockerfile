@@ -1,8 +1,8 @@
 # --- Builder Stage ---
-FROM node:24-bookworm AS builder
+FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 
-# Ensure native compilation tools are present for ARM64 native addons (sqlite3)
+# Ensure native compilation tools are present if any addon lacks a prebuilt binary
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
@@ -15,7 +15,7 @@ RUN npm run build
 RUN npm prune --omit=dev
 
 # --- Production Runner Stage ---
-FROM node:24-bookworm-slim
+FROM node:22-bookworm-slim
 WORKDIR /app
 
 # Install tini for proper PID 1 signal forwarding, wget, and ca-certificates
