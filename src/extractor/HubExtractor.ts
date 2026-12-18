@@ -44,7 +44,7 @@ export class HubExtractor extends Extractor {
 
   public override readonly lazyExtract = true;
 
-  public override readonly cacheVersion = 2;
+  public override readonly cacheVersion = 3;
 
   public override readonly ttl = HUBCLOUD_CACHE_TTL;
 

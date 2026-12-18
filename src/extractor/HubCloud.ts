@@ -68,7 +68,7 @@ export class HubCloud extends Extractor {
 
   public readonly label = 'HubCloud';
 
-  public override readonly cacheVersion = 13;
+  public override readonly cacheVersion = 14;
 
   public override readonly ttl = HUBCLOUD_CACHE_TTL;
 
@@ -154,7 +154,7 @@ export class HubCloud extends Extractor {
                 format: Format.unknown,
                 ttl: HUBCLOUD_CACHE_TTL,
                 label: category.label,
-                meta: { ...meta, bytes: fileSize, extractorId: category.extractorId, countryCodes, height, title },
+                meta: { ...meta, bytes: fileSize, extractorId: category.extractorId, priority: category.priority, countryCodes, height, title },
                 requestHeaders: { Referer: userUrl.href },
               });
             } catch {
@@ -170,6 +170,7 @@ export class HubCloud extends Extractor {
                 ...meta,
                 bytes: fileSize,
                 extractorId: category.extractorId,
+                priority: category.priority,
                 countryCodes,
                 height,
                 title: category.seekable ? title : `${title} ⚠️ no seek`,
@@ -180,23 +181,29 @@ export class HubCloud extends Extractor {
       }
     }
 
-    // Priority-based dedup: if same file exists via both seekable and non-seekable,
-    // drop the non-seekable duplicate. Keep both FSL and FSLv2 (both seekable).
-    const seekableResults = classified.filter(r => LABEL_TO_SEEKABLE.get(r.label as ServerLabel) === true);
+    // Priority-based dedup:
+    // 1. If FSLv2 exists for a file, drop the heavily rate-limited FSL duplicate.
+    // 2. If a seekable mirror exists for a file, drop non-seekable duplicates.
+    const fslv2Results = classified.filter(r => r.label === 'HubCloud (FSLv2)');
+    const deduped = fslv2Results.length > 0
+      ? classified.filter(r => r.label !== 'HubCloud (FSL)' || !fslv2Results.some(v2 => v2.meta?.bytes === r.meta?.bytes))
+      : classified;
+
+    const seekableResults = deduped.filter(r => LABEL_TO_SEEKABLE.get(r.label as ServerLabel) === true);
 
     if (seekableResults.length > 0) {
       // Compare by bytes only — titles differ (non-seekable have "⚠️ no seek" suffix)
       const hasSeekableForFile = (result: InternalUrlResult): boolean =>
         seekableResults.some(s => s.meta?.bytes === result.meta?.bytes);
 
-      return classified.filter((r) => {
+      return deduped.filter((r) => {
         if (LABEL_TO_SEEKABLE.get(r.label as ServerLabel) === true) return true;
         // Drop non-seekable if a seekable alternative exists for the same file
         return !hasSeekableForFile(r);
       });
     }
 
-    return classified;
+    return deduped;
   }
 
   private extractRedirectUrl(html: string): string | null {
