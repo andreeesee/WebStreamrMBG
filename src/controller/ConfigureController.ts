@@ -3,7 +3,7 @@ import { Extractor } from '../extractor';
 import { landingTemplate } from '../landingTemplate';
 import { Source } from '../source';
 import { Config } from '../types';
-import { buildManifest, getDefaultConfig, isElfHostedInstance } from '../utils';
+import { buildManifest, envGet, getDefaultConfig, isElfHostedInstance } from '../utils';
 
 export class ConfigureController {
   public readonly router: Router;
@@ -35,6 +35,18 @@ export class ConfigureController {
     // Convenience preset for ElfHosted WebStreamrMBG bundle including Media Flow Proxy
     if (!req.params['config'] && isElfHostedInstance(req)) {
       config.mediaFlowProxyUrl = `${req.protocol}://${req.host.replace('webstreamr-mbg', 'mediaflow-proxy')}`;
+    }
+
+    // Optional self-hosted defaults for MediaFlow Proxy (e.g. behind Authelia)
+    if (!req.params['config']) {
+      const defaultMfpUrl = envGet('DEFAULT_MEDIAFLOW_URL');
+      const defaultMfpPass = envGet('DEFAULT_MEDIAFLOW_PASSWORD');
+      if (defaultMfpUrl && !config.mediaFlowProxyUrl) {
+        config.mediaFlowProxyUrl = defaultMfpUrl;
+      }
+      if (defaultMfpPass && !config.mediaFlowProxyPassword) {
+        config.mediaFlowProxyPassword = defaultMfpPass;
+      }
     }
 
     const manifest = buildManifest(this.sources, this.extractors, config);

@@ -5,6 +5,8 @@ import { envGet } from './utils';
 export function landingTemplate(manifest: CustomManifest) {
   const logo = manifest.logo || 'https://dl.strem.io/addon-logo.png';
   const shortDesc = manifest.description.split('\n\n')[0];
+  const rawToken = envGet('WEBSTREAMR_TOKEN');
+  const tokenPrefix = rawToken ? `/${encodeURIComponent(rawToken)}` : '';
 
   const MISC_KEYS = ['showErrors', 'includeExternalUrls', 'mediaFlowProxyUrl', 'mediaFlowProxyPassword'];
   const languageConfigs = manifest.config.filter(c =>
@@ -201,7 +203,7 @@ const updateLink=()=>{
   const data=new FormData(form);
   const config=Object.fromEntries([...data.entries()].filter(([,v])=>v!==''));
   if(config.mediaFlowProxyUrl){config.mediaFlowProxyUrl=config.mediaFlowProxyUrl.replace(/^https?:\\/\\//, '');}
-  ilink.href='stremio://'+window.location.host+'/'+encodeURIComponent(JSON.stringify(config))+'/manifest.json';
+  ilink.href='stremio://'+window.location.host+'${tokenPrefix}/'+encodeURIComponent(JSON.stringify(config))+'/manifest.json';
 };
 form.addEventListener('change',updateLink);
 form.querySelectorAll('input[type=text],input[type=password]').forEach(el=>el.addEventListener('input',updateLink));
