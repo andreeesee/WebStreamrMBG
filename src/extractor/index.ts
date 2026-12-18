@@ -59,6 +59,8 @@ export const createExtractors = (fetcher: Fetcher, logger: winston.Logger): Extr
     new Vidsonic(fetcher, logger),
     new Vidzee(fetcher, logger),
     new VidSrc(fetcher, logger, [ // https://vidsrc.domains/
+      'vidsrc.sh',
+      'vidsrc.me',
       'vidsrcme.ru',
       'vidsrcme.su',
       'vidsrc-me.ru',

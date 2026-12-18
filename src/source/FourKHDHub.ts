@@ -10,7 +10,6 @@ import { resolveRedirectUrl } from './hd-hub-helper';
 import { Source, SourceResult } from './Source';
 
 const PIXEL_PATTERNS = /pixel\.(hubcdn|rohitkiskk)/;
-const EXCLUDED_HREF_PATTERNS = ['telegram', 't.me', 'tinyurl', 'how-to', 'google.com', 'whatsapp', 'facebook', 'twitter'];
 
 export class FourKHDHub extends Source {
   public readonly id = '4khdhub';
@@ -21,19 +20,17 @@ export class FourKHDHub extends Source {
 
   public readonly countryCodes: CountryCode[] = [CountryCode.multi, CountryCode.hi, CountryCode.ta, CountryCode.te];
 
-  public readonly baseUrl = 'https://4khdhub.one';
-
-  public override readonly priority = 1;
+  public readonly baseUrl = 'https://4khdhub.link';
 
   protected override readonly domainKey = '4kHDHub';
 
   private readonly FALLBACK_CANDIDATES = [
-    'https://4khdhub.one',
     'https://4khdhub.link',
-    'https://4khdhub.to',
-    'https://4khdhub.cc',
     'https://4khdhub.click',
     'https://4khdhub.ink',
+    'https://4khdhub.one',
+    'https://4khdhub.to',
+    'https://4khdhub.cc',
   ];
 
   private readonly fetcher: Fetcher;
@@ -81,32 +78,14 @@ export class FourKHDHub extends Source {
 
   private readonly fetchPageUrl = async (ctx: Context, tmdbId: TmdbId): Promise<URL | undefined> => {
     const [name, year] = await getTmdbNameAndYear(ctx, this.fetcher, tmdbId);
-    const baseUrl = await this.getBaseUrl(ctx);
+
+    const searchUrl = new URL(`/?s=${encodeURIComponent(name)}`, await this.getBaseUrl(ctx));
+    const html = await this.fetcher.text(ctx, searchUrl);
+
+    const $ = cheerio.load(html);
 
     const typeSlug = tmdbId.season ? '-series-' : '-movie-';
 
-    // 1. Try search with name and year
-    if (year) {
-      const searchUrlWithYear = new URL(`/?s=${encodeURIComponent(`${name} ${year}`)}`, baseUrl);
-      try {
-        const html = await this.fetcher.text(ctx, searchUrlWithYear);
-        const $ = cheerio.load(html);
-        const cardUrl = this.findMatchingCard($, name, year, typeSlug, baseUrl);
-        if (cardUrl) return cardUrl;
-      } catch {
-        // fall through to search with name only
-      }
-    }
-
-    // 2. Fallback search with name only
-    const searchUrl = new URL(`/?s=${encodeURIComponent(name)}`, baseUrl);
-    const html = await this.fetcher.text(ctx, searchUrl);
-    const $ = cheerio.load(html);
-
-    return this.findMatchingCard($, name, year, typeSlug, baseUrl);
-  };
-
-  private readonly findMatchingCard = ($: cheerio.CheerioAPI, name: string, year: number, typeSlug: string, baseUrl: URL): URL | undefined => {
     return $(`.movie-card`)
       .filter((_i, el) => {
         const href = String($(el).attr('href'));
@@ -115,7 +94,7 @@ export class FourKHDHub extends Source {
       .filter((_i, el) => {
         const movieCardYear = parseInt($('.movie-card-meta', el).text());
 
-        return !year || isNaN(movieCardYear) || Math.abs(movieCardYear - year) <= 1;
+        return Math.abs(movieCardYear - year) <= 1;
       })
       .filter((_i, el) => {
         const movieCardTitle = $('.movie-card-title', el)
@@ -126,7 +105,7 @@ export class FourKHDHub extends Source {
         const fuse = new Fuse([movieCardTitle], { threshold: 0.3 });
         return fuse.search(name).length > 0;
       })
-      .map((_i, el) => new URL($(el).attr('href') as string, baseUrl))
+      .map(async (_i, el) => new URL($(el).attr('href') as string, await this.getBaseUrl(ctx)))
       .get(0);
   };
 
@@ -149,10 +128,7 @@ export class FourKHDHub extends Source {
     $('a', el)
       .filter((_i, a) => {
         const href = $(a).attr('href');
-        if (!href) return false;
-        const lower = href.toLowerCase();
-        if (EXCLUDED_HREF_PATTERNS.some(pat => lower.includes(pat))) return false;
-        return HUB_HOST_PATTERN.test(lower) || /greenmotors|gadgetsweb|gamerxyt|hblinks/.test(lower) || lower.includes('?id=');
+        return !!href && HUB_HOST_PATTERN.test(href.toLowerCase());
       })
       .each((_i, a) => {
         const href = $(a).attr('href') as string;
@@ -177,7 +153,7 @@ export class FourKHDHub extends Source {
   };
 
   private readonly resolveIfRedirect = async (ctx: Context, url: URL): Promise<URL> => {
-    if (HUB_HOST_PATTERN.test(url.hostname) && !/greenmotors|gadgetsweb|gamerxyt|hblinks/.test(url.hostname)) {
+    if (HUB_HOST_PATTERN.test(url.hostname)) {
       return url;
     }
 

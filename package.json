@@ -1,7 +1,7 @@
 {
   "name": "webstreamr-mbg",
   "description": "Provides HTTP URLs from streaming websites.",
-  "version": "0.73.1",
+  "version": "0.73.2",
   "type": "commonjs",
   "scripts": {
     "analyse": "tsc --noEmit --project ./tsconfig.dev.json",
@@ -16,16 +16,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/andreeesee/WebStreamrMBG.git"
+    "url": "https://github.com/newman2x/WebStreamrMBG.git"
   },
   "keywords": [
     "stremio",
     "stream"
   ],
-  "author": "andreeesee",
+  "author": "newman2x",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/andreeesee/WebStreamrMBG/issues"
+    "url": "https://github.com/newman2x/WebStreamrMBG/issues"
   },
   "engines": {
     "node": "^22.0.0 || ^24.0.0"
@@ -55,6 +55,7 @@
     "fast-levenshtein": "^3.0.0",
     "fuse.js": "^7.3.0",
     "glob": "^13.0.0",
+    "got-scraping": "^4.2.1",
     "http-proxy-agent": "^7.0.2",
     "https-proxy-agent": "^7.0.6",
     "memoizee": "^0.4.17",

@@ -25,10 +25,24 @@ interface HubCdnResult {
 /** True CDN (GDrive) vs HubCloud host that would duplicate. */
 const isCdnDirectUrl = (url: URL): boolean => /googleusercontent\.com/.test(url.hostname);
 
+/** FNV-1a hash of URL pathname — unique bingeGroup per CDN link */
+export const cdnHash = (url: URL): string => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < url.pathname.length; i++) {
+    hash ^= url.pathname.charCodeAt(i);
+    hash = (hash * 0x01000193) >>> 0;
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0').slice(0, 4);
+};
+
+const DEFAULT_EVICTION_THRESHOLD = 256;
+
 export class HubExtractor extends Extractor {
   public readonly id = 'hub';
 
   public readonly label = 'HubCloud';
+
+  public override readonly lazyExtract = true;
 
   public override readonly cacheVersion = 2;
 
@@ -36,13 +50,16 @@ export class HubExtractor extends Extractor {
 
   private readonly hubCloud: HubCloud;
 
+  private readonly evictionThreshold: number;
+
   private readonly resolutionCache = new Map<string, ResolutionCacheEntry>();
   private readonly hubCdnCache = new Map<string, HubCdnCacheEntry>();
 
-  public constructor(fetcher: Fetcher, logger: winston.Logger, hubCloud?: HubCloud) {
+  public constructor(fetcher: Fetcher, logger: winston.Logger, hubCloud?: HubCloud, evictionThreshold?: number) {
     super(fetcher, logger);
 
     this.hubCloud = hubCloud ?? new HubCloud(fetcher, logger);
+    this.evictionThreshold = evictionThreshold ?? DEFAULT_EVICTION_THRESHOLD;
   }
 
   public supports(_ctx: Context, url: URL): boolean {
@@ -79,6 +96,9 @@ export class HubExtractor extends Extractor {
       const resolved = await this.resolveHubDriveToHubCloud(ctx, url);
       if (resolved) {
         this.resolutionCache.set(url.href, { url: resolved.url, meta: resolved.meta, ts: Date.now() });
+        if (this.resolutionCache.size > this.evictionThreshold) {
+          this.evictExpired(this.resolutionCache);
+        }
         return this.stripQueryParams(resolved.url);
       }
     } catch {
@@ -108,7 +128,7 @@ export class HubExtractor extends Extractor {
         return [{
           url: result.url,
           format: Format.unknown,
-          meta,
+          meta: { ...meta, extractorId: `hub_cdn_${cdnHash(url)}` },
           label: 'HubCloud (CDN)',
         }];
       } catch {
@@ -214,6 +234,15 @@ export class HubExtractor extends Extractor {
     }
   }
 
+  private evictExpired<K, V extends { ts: number }>(cache: Map<K, V>): void {
+    const now = Date.now();
+    for (const [key, entry] of cache) {
+      if (now - entry.ts >= HUBCLOUD_CACHE_TTL) {
+        cache.delete(key);
+      }
+    }
+  }
+
   // Resolve HubCDN URL with in-memory cache to avoid double-fetch between normalizeAsync and extractInternal
   private async resolveHubCdnUrl(ctx: Context, url: URL): Promise<HubCdnResult | null> {
     const cached = this.hubCdnCache.get(url.href);
@@ -227,6 +256,9 @@ export class HubExtractor extends Extractor {
 
     if (result) {
       this.hubCdnCache.set(url.href, { result, ts: Date.now() });
+      if (this.hubCdnCache.size > this.evictionThreshold) {
+        this.evictExpired(this.hubCdnCache);
+      }
     }
 
     return result;
