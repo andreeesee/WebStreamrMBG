@@ -117,7 +117,7 @@ export class FourKHDHub extends Source {
 
     const meta: Meta = {
       countryCodes: [...new Set([...countryCodes, ...findCountryCodes(localHtml)])],
-      height: parseInt(heightMatch[0] as string),
+      ...(heightMatch && { height: parseInt(heightMatch[0] as string) }),
       title: $('.file-title, .episode-file-title', el).text().trim(),
       ...(sizeMatch && { bytes: bytes.parse(sizeMatch[1] as string) as number }),
     };
@@ -128,7 +128,11 @@ export class FourKHDHub extends Source {
     $('a', el)
       .filter((_i, a) => {
         const href = $(a).attr('href');
-        return !!href && HUB_HOST_PATTERN.test(href.toLowerCase());
+        if (!href) return false;
+        const lowerHref = href.toLowerCase();
+        const text = $(a).text().toLowerCase();
+        return HUB_HOST_PATTERN.test(lowerHref)
+          || (lowerHref.includes('?id=') && /hubcloud|hubdrive|hubcdn|download/.test(text));
       })
       .each((_i, a) => {
         const href = $(a).attr('href') as string;
@@ -146,10 +150,14 @@ export class FourKHDHub extends Source {
         }
       });
 
-    return Promise.all(urls.map(async url => ({
+    const resolved = await Promise.all(urls.map(async url => ({
       url: await this.resolveIfRedirect(ctx, url),
       meta,
     })));
+
+    return resolved.filter(({ url }) =>
+      !DEAD_HUBCLOUD_HOSTS.has(url.hostname) && !PIXEL_PATTERNS.test(url.href),
+    );
   };
 
   private readonly resolveIfRedirect = async (ctx: Context, url: URL): Promise<URL> => {

@@ -81,6 +81,7 @@ export class MovieBox extends Extractor {
               .filter(n => !isNaN(n) && n > 0);
             const maxRes = resNumbers.length > 0 ? Math.max(...resNumbers) : 720;
             const sizeBytes = stream.size ? parseInt(stream.size, 10) : undefined;
+            if (sizeBytes && sizeBytes > 0 && sizeBytes < 20_000_000) continue;
             const codec = stream.codecName ? ` ${stream.codecName.toUpperCase()}` : '';
 
             results.push({

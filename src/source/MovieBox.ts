@@ -183,6 +183,8 @@ export class MovieBox extends Source {
 
   private matchMovie(items: MovieBoxSearchItem[], name: string, year: number): { subjectId: string; detailPath: string } | null {
     const yearStr = String(year);
+    const normalize = (s: string) => s.replace(/\[.*?\]/g, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const targetNorm = normalize(name);
 
     // Try exact match by title and year
     const exactMatch = items.find((item) => {
@@ -195,10 +197,18 @@ export class MovieBox extends Source {
       return { subjectId: exactMatch.subjectId, detailPath: exactMatch.detailPath };
     }
 
-    // Fallback: first item with resources
-    const firstWithResource = items.find(item => item.hasResource);
-    if (firstWithResource) {
-      return { subjectId: firstWithResource.subjectId, detailPath: firstWithResource.detailPath };
+    // Fallback: normalized title match (e.g. "Proxies [English]") with year within ±1
+    const looseMatch = items.find((item) => {
+      if (!item.hasResource || !item.title) return false;
+      if (normalize(item.title) !== targetNorm) return false;
+      if (item.releaseDate) {
+        const itemYear = parseInt(item.releaseDate.slice(0, 4), 10);
+        if (!isNaN(itemYear) && Math.abs(itemYear - year) > 1) return false;
+      }
+      return true;
+    });
+    if (looseMatch) {
+      return { subjectId: looseMatch.subjectId, detailPath: looseMatch.detailPath };
     }
 
     return null;
